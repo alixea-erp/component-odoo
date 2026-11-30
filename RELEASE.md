@@ -66,7 +66,7 @@ The cores download the module sets from a bucket, not from GitHub. Each version 
   `19.0/<date>.1`. A Python package a module needs and the image lacks goes into the `Dockerfile` here, pinned.
 - **Odoo Enterprise:** released by itself after an image of a new Odoo date is built (above). It takes Enterprise
   at the date of our newest image of each series. By hand: run **Release** in `alixea-erp/odoo-enterprise`, for every
-  series or one.
+  series or one. A date that is out already becomes its next version, `19.0/<date>.1`.
 - **OCA:** released by itself after an image of a new Odoo date is built, at OCA's newest commits. To change what
   is offered, edit `<series>.txt` in `alixea-erp/oca` (its README has the format), then run **Release**. It does
   every series whose list changed. The run's summary names the Python packages the
