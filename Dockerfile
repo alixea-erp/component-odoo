@@ -46,12 +46,14 @@ RUN apt-get update && \
 # What modules of the sets need and Odoo's image lacks. Odoo refuses to install a module whose package is missing.
 # For OCA (alixea-erp/oca, a release's summary names them): numpy, which stays below 2 for numpy-financial 1.0.0,
 # the newest that OCA's account_loan allows, openupgradelib, pandas and plaid-python. For Alixea's own sets: Authlib
-# (mcp_server, which asks for 1.6.12 up to 1.7), xmltodict (erpw_apix_invoicing), pycryptodome and python-gnupg
-# (erpw_sepa_web_service, which also runs the image's gpg)
+# (mcp_server, which asks for 1.6.12 up to 1.7 on 18.0 and for 1.9.1 up to 2.0 on 19.0), xmltodict
+# (erpw_apix_invoicing), pycryptodome and python-gnupg (erpw_sepa_web_service, which also runs the image's gpg)
 # NOTE! pandas brings the pip package tzdata, which is removed again. Its list of zones has old names that Ubuntu's
 # own zone files no longer have, and Odoo 20.0 stops at the first one pytz cannot open. pandas uses Ubuntu's files
-RUN pip install --break-system-packages --no-cache-dir \
-      Authlib==1.6.12 \
+ARG ODOO_SERIES
+RUN authlib=1.9.10; [ "$ODOO_SERIES" = 18.0 ] && authlib=1.6.12; \
+    pip install --break-system-packages --no-cache-dir \
+      Authlib==$authlib \
       numpy==1.26.4 \
       numpy-financial==1.0.0 \
       openupgradelib==3.13.7 \
