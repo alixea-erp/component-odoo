@@ -3,7 +3,8 @@
 # "init.sh check" runs in an init container before that one and only says what this start will do: a plain start,
 # the first one, or an update with the versions it changes. The deployment page shows it while the update runs.
 # "init.sh modules" says which modules of each set are installed. modules.sh runs it in the running container for the
-# platform, which asks before a set is turned off.
+# platform, which asks before a set is turned off. "init.sh agent" runs in an init container after the start and sets
+# up the AI agent's way into Odoo.
 #
 # The rule everything here keeps: the database never records a version without a complete copy of that version's
 # code on the deployment's disk. Odoo runs from the image when the image and the module sets are the version the
@@ -488,6 +489,129 @@ fi
 if [ "${1:-}" = check ]; then
   # NOTE! Never the reason a start stops: without the check the page only shows less
   (check_for_updates) || log "The check for updates did not work. The start goes on without it"
+  exit 0
+fi
+
+#
+# agent: the AI agent's way into Odoo, the mcp_server module of Alixea Generic. While ALIXEA_AGENT_ENABLED it is
+# installed and switched on, and admin has an MCP only key whose value is ODOO_AGENT_TOKEN. Off, only that key goes:
+# the module and its settings stay. Runs after odoo-init, on the code odoo-init chose, and never stops the start
+#
+
+AGENT_KEY_NAME='Alixea AI agent'
+# What the agent may read, create and update, of the apps that are installed. Never delete or call methods. Each model
+# is set up once, so what a person changes in Odoo's settings later stays
+AGENT_MODELS_EDIT=res.partner,product.template,product.product,sale.order,sale.order.line,purchase.order,purchase.order.line,account.move,account.move.line,account.payment,stock.picking,stock.move,crm.lead,project.project,project.task
+AGENT_MODELS_READ=res.company,res.users,res.currency,res.country,res.partner.category,product.category,uom.uom,account.account,account.journal,account.tax,account.payment.term,stock.warehouse,stock.location,stock.quant,crm.stage,project.task.type
+
+addons_have() { # <module>: on the path Odoo runs with
+  local folder
+  for folder in $(sed -n 's/^addons_path = //p' "$CONF" | tr ',' ' '); do
+    [ -f "$folder/$1/__manifest__.py" ] && return 0
+  done
+  return 1
+}
+
+agent_remove_key() { psql -d "$DB" -v ON_ERROR_STOP=1 -q -c "DELETE FROM res_users_apikeys WHERE name = '$AGENT_KEY_NAME'"; }
+
+# Written at every start: the token may have changed, or a person removed the key
+agent_store_key() {
+  AGENT_KEY_NAME=$AGENT_KEY_NAME python3 <<'PYEOF'
+import os
+
+import psycopg2
+from passlib.context import CryptContext
+
+# As Odoo hashes API keys, and it finds one by its first 8 characters
+token = os.environ["ODOO_AGENT_TOKEN"]
+key_hash = CryptContext(["pbkdf2_sha512"], pbkdf2_sha512__rounds=6000).hash(token)
+connection = psycopg2.connect(
+    dbname=os.environ["ODOO_DB"],
+    user=os.environ["ODOO_USER"],
+    password=os.environ["ODOO_PASSWORD"],
+    host=os.environ["PGHOST"],
+    port=os.environ["PGPORT"],
+)
+cursor = connection.cursor()
+cursor.execute("SELECT res_id FROM ir_model_data WHERE module = 'base' AND name = 'user_admin'")
+admin_id = cursor.fetchone()[0]
+cursor.execute("DELETE FROM res_users_apikeys WHERE name = %s", (os.environ["AGENT_KEY_NAME"],))
+cursor.execute(
+    "INSERT INTO res_users_apikeys (name, user_id, scope, key, index) VALUES (%s, %s, 'mcp', %s, %s)",
+    (os.environ["AGENT_KEY_NAME"], admin_id, key_hash, token[:8]),
+)
+connection.commit()
+connection.close()
+PYEOF
+}
+
+agent_allow_models() { # <models, comma separated>
+  MODELS=$1 EDIT=$AGENT_MODELS_EDIT odoo shell --config="$CONF" -d "$DB" --no-http --log-level=warn <<'PYEOF'
+import os
+edit = os.environ["EDIT"].split(",")
+Rights = env["mcp.enabled.model"].with_context(active_test=False)
+for name in os.environ["MODELS"].split(","):
+    model = env["ir.model"]._get(name)
+    if model and not Rights.search_count([("model_id", "=", model.id)]):
+        Rights.create({"model_id": model.id, "allow_create": name in edit, "allow_write": name in edit})
+env.cr.commit()
+PYEOF
+}
+
+agent_access() {
+  until pg_isready -d postgres >/dev/null 2>&1; do sleep 2; done
+  db_exists "$DB" || return 0
+
+  if [ "${ALIXEA_AGENT_ENABLED:-false}" != true ] || [ -z "${ODOO_AGENT_TOKEN:-}" ]; then
+    agent_remove_key
+    log "AI agent access: off"
+    return 0
+  fi
+  if ! addons_have mcp_server; then
+    agent_remove_key
+    log "AI agent access: Odoo has no mcp_server module. Alixea Generic has it for Odoo 18 and 19"
+    return 0
+  fi
+
+  export PYTHONPATH=$CODE/current
+  local state seeded present new
+  seeded=$(get_parameter agent_models)
+  state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'mcp_server'")
+  if [ "$state" != installed ]; then
+    log "AI agent access: installing the mcp_server module"
+    odoo --config="$CONF" -d "$DB" --init=mcp_server --stop-after-init
+    state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'mcp_server'")
+    [ "$state" = installed ] || { log "AI agent access: the mcp_server module did not install"; agent_remove_key; return 1; }
+    # Uninstalling it removed its model settings
+    seeded=""
+  fi
+  psql -d "$DB" -v ON_ERROR_STOP=1 -q -c "INSERT INTO ir_config_parameter (key, value) VALUES ('mcp_server.enabled', 'True') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
+
+  present=$(psql -d "$DB" -v ON_ERROR_STOP=1 -v models="$AGENT_MODELS_EDIT,$AGENT_MODELS_READ" -qtA <<'SQL'
+SELECT model FROM ir_model WHERE model = ANY(string_to_array(:'models', ',')) ORDER BY model
+SQL
+)
+  new=$(comm -13 <(tr ',' '\n' <<<"$seeded" | sort) <(sort <<<"$present") | paste -sd, -)
+  if [ -n "$new" ]; then
+    log "AI agent access: allowing $(tr ',' '\n' <<<"$new" | grep -c .) models"
+    agent_allow_models "$new"
+    set_parameter agent_models "$(printf '%s\n%s\n' "$(tr ',' '\n' <<<"$seeded")" "$present" | grep . | sort -u | paste -sd, -)"
+  fi
+
+  agent_store_key
+  log "AI agent access: on"
+}
+
+if [ "${1:-}" = agent ]; then
+  # NOTE! Not "(agent_access) || log": inside an || list bash ignores set -e in the whole function
+  set +e
+  (
+    set -e
+    agent_access
+  )
+  agent_status=$?
+  set -e
+  [ $agent_status = 0 ] || log "AI agent access could not be set up. Odoo starts without it"
   exit 0
 fi
 

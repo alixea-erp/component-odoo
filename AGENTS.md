@@ -79,6 +79,9 @@ speculate about platform behavior it does not describe.
 - **AI in a module** goes through the Alixea AI proxy, paid with the credits of the deployment's account:
   `ALIXEA_AI_URL` + `/anthropic/v1/messages` or `/openai/v1/chat/completions`, with `ALIXEA_AI_TOKEN` as the API
   key. Never hard-code a provider's key, and never log the token. `README.md` has an example.
+- **The deployment's AI chat reaches Odoo** through the `mcp_server` module of Alixea Generic, as `admin`, with the
+  key `ODOO_AGENT_TOKEN`. Its tools are `odoo_<tool>`. Use them for Odoo's data rather than `odoo shell`. Which
+  models it may read, create or update is in Odoo under Settings, Technical, MCP. README, "The AI agent".
 - Login is `admin` with `INITIAL_ADMIN_PASSWORD`, which is also the master password of the
   database manager. It is a secret: point the user to **Admin login** in the deployment's **Setup** tab, never
   print it.
@@ -93,5 +96,8 @@ speculate about platform behavior it does not describe.
   database under the live name.
 - **What the chart hands to `init.sh` is only added to, never renamed or removed**: environment names and mount
   paths. A new image runs with every older chart still deployed.
+- `init.sh agent` runs in a third init container, `agent-access`, after the start, in a deployment that has
+  `ODOO_AGENT_TOKEN`. It sets up the AI agent's key and model rights and never stops a start. The chart asks the image
+  first, as for `check`, so an older image skips it.
 - **In the Dockerfile, packages are only added within a series, and versions are pinned.** After a failed update the
   old code runs on the new image.

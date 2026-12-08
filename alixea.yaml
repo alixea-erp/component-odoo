@@ -120,6 +120,19 @@ parameterGroups:
         type: secret
         defaultValue: '${generate-random-password:16}'
 
+  # init.sh installs the mcp_server module of Alixea Generic, switches it on and gives admin this key. Off, the key goes
+  - name: Prompt tab
+    identifier: ALIXEA_AGENT_ENABLED
+    description: Let the agent in the prompt tab use Odoo's MCP server, as admin. Needs the Alixea Generic module set
+    toggleable: true
+    defaultValue: true
+    parameters:
+      - name: Access token
+        description: The API key the agent reaches the MCP server with. The platform adds it to the agent's requests.
+        identifier: ODOO_AGENT_TOKEN
+        defaultValue: '${generate-random-bytes:32}'
+        type: secret
+
 # The Alixea AI proxy, for Alixea's own modules: AI that is paid with the credits of the deployment's account. A module
 # adds the API it speaks to the address, /anthropic or /openai, and the token is the API key
 environmentVariables:
@@ -168,6 +181,23 @@ assets:
     tagPrefix: '${COMPONENT_VERSION}/'
     ref: '${OCA_VERSION}'
     parameter: OCA
+
+# On Staging and Production the read-only tools run without asking, the others ask the user first
+mcp:
+  - url: 'http://app.${ALIXEA_NAMESPACE}:8069/mcp'
+    headers:
+      Authorization: 'Bearer ${ODOO_AGENT_TOKEN}'
+    parameter: ALIXEA_AGENT_ENABLED
+    readOnlyTools:
+      - list_models
+      - get_record
+      - get_fields
+      - search_records
+      - aggregate_records
+      - read_attachment
+      - list_record_attachments
+      - list_resource_templates
+      - get_current_context
 
 dependencies:
   - identifier: postgres

@@ -43,10 +43,16 @@ spec:
             - name: build-folder
               mountPath: /app
         {{- end }}
-        # Two runs of the image's init.sh with the same variables and mounts. check-for-updates only reads and says
+        # Runs of the image's init.sh with the same variables and mounts. check-for-updates only reads and says
         # what odoo-init is about to do: a plain start, the first one, or an update and the versions it changes. Its
-        # answer is in the pod's status while odoo-init works, which is how the deployment page knows of an update
-        {{- range $step := list "check-for-updates" "odoo-init" }}
+        # answer is in the pod's status while odoo-init works, which is how the deployment page knows of an update.
+        # agent-access sets up the AI agent's way into Odoo after it, and never stops the start. Only where the
+        # deployment has the agent's key, so one from before it keeps the pod it has
+        {{- $steps := list "check-for-updates" "odoo-init" }}
+        {{- if ($.Values.envMap.ODOO_AGENT_TOKEN | default dict).value }}
+        {{- $steps = append $steps "agent-access" }}
+        {{- end }}
+        {{- range $step := $steps }}
         - name: {{ $step }}
           image: {{ $.Values.images.app }}
           imagePullPolicy: Always
@@ -58,6 +64,9 @@ spec:
             - -c
             # NOTE! An image from before the check would run its whole init here, so it is asked first
             - 'if grep -q "^check_for_updates()" /init.sh; then exec /bin/bash /init.sh check; fi'
+            {{- else if eq $step "agent-access" }}
+            - -c
+            - 'if grep -q "^agent_access()" /init.sh; then exec /bin/bash /init.sh agent; fi'
             {{- else }}
             - /init.sh
             {{- end }}
@@ -87,6 +96,14 @@ spec:
             {{- end }}
             {{- if eq (toString (($.Values.envMap.INITIAL_DEMO | default dict).value)) "true" }}
             - name: INITIAL_DEMO
+              value: "true"
+            {{- end }}
+            {{- with (($.Values.envMap.ODOO_AGENT_TOKEN | default dict).value) }}
+            - name: ODOO_AGENT_TOKEN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq (toString (($.Values.envMap.ALIXEA_AGENT_ENABLED | default dict).value)) "true" }}
+            - name: ALIXEA_AGENT_ENABLED
               value: "true"
             {{- end }}
             # The version of this pod: the image and the fetched tag of each checked set

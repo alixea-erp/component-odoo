@@ -119,6 +119,8 @@ They are in the deployment's **Setup** tab, and reach the container as environme
 | Database, Role password                 | `PASSWORD`               | Password of that role. Applied at every start.                                                                |
 | Modules, Modules installed at the start | `INITIAL_MODULES`        | Comma-separated technical names, installed when the database is made. Read only, the platform sets it.        |
 | Modules, Demo data at the start         | `INITIAL_DEMO`           | Odoo's demo data in the new database (19.0 and later, 18.0 always loads it). Read only, the platform sets it. |
+| Prompt tab                              | `ALIXEA_AGENT_ENABLED`   | The AI agent's access to Odoo, see "The AI agent". Default on.                                                |
+| Prompt tab, Access token                | `ODOO_AGENT_TOKEN`       | The agent's key. Applied at every start.                                                                      |
 
 `HOST`, `PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` come from the PostgreSQL add-on.
 
@@ -147,6 +149,26 @@ response = requests.post(
 For OpenAI's API the address is `ALIXEA_AI_URL` + `/openai/v1/chat/completions`, with the token as `Authorization:
 Bearer`. The proxy is on the deployment's private network and answers only with the token. A deployment made before
 the variables existed gets them when its pending changes are applied.
+
+## The AI agent
+
+The deployment's AI chat works with Odoo's data through the `mcp_server` module of the Alixea Generic set, as `admin`.
+It is on by default. The **Prompt tab** group in the **Setup** tab switches it.
+
+- At every start the init container `agent-access` installs the module when it is missing and switches its server
+  on. It gives `admin` an API key named "Alixea AI agent" that works only on `/mcp`. Its value is `ODOO_AGENT_TOKEN`,
+  which the platform adds to the agent's requests. Switched off, only that key is removed.
+- The agent may read, create and update the records of the business apps that are installed: contacts, products,
+  sales, purchases, invoices and payments, stock, CRM and projects. It may read some settings, such as companies,
+  currencies, taxes and stages. It never deletes and never calls a model's methods, so it cannot confirm an order or
+  post an invoice.
+- Each model is set up once, when it is first there. Change what the agent may do in Odoo under Settings, Technical,
+  MCP, MCP Available Models (developer mode). A start keeps those changes.
+- On Staging and Production the chat asks the user before every change. Reading runs without asking.
+- Odoo 20 has no `mcp_server` yet, and an Odoo without the Alixea Generic set has none either. The agent has no Odoo
+  tools there.
+- To turn the Alixea Generic set off, switch the agent off, uninstall `mcp_server` in Odoo, then turn the set off.
+  While the agent is on, a start installs the module again.
 
 ## Start commands
 
