@@ -563,6 +563,16 @@ if ! db_exists "$DB"; then
     exit 1
   fi
   log "No database named $DB yet: creating it and keeping a copy of this code (this can take a few minutes)"
+  # What the platform asked for when it made the project. Odoo skips a name it does not know, with a warning
+  initial_modules=${INITIAL_MODULES:-}
+  if [[ -n "$initial_modules" && ! "$initial_modules" =~ ^[a-z0-9_]+(,[a-z0-9_]+)*$ ]]; then
+    log "INITIAL_MODULES is not a comma-separated list of module names. No modules are installed from it"
+    initial_modules=""
+  fi
+  [ -z "$initial_modules" ] || log "Installing these modules too: $initial_modules"
+  # NOTE! Odoo 18 loads demo data unless told not to and has no --with-demo. 19 and later load it only when asked
+  initial_demo=""
+  if [ "${INITIAL_DEMO:-}" = true ] && [[ "$(PYTHONPATH=$IMAGE_CODE odoo --help 2>/dev/null || true)" == *--with-demo* ]]; then initial_demo=--with-demo; fi
   copy_code "$WANTED" &
   copy_pid=$!
 
@@ -570,7 +580,7 @@ if ! db_exists "$DB"; then
   db_mark "$NEW"
   db_enable_vector "$NEW"
   use_code image
-  odoo --config="$CONF" -d "$NEW" --init=base --stop-after-init
+  odoo --config="$CONF" -d "$NEW" --init="base${initial_modules:+,$initial_modules}" $initial_demo --stop-after-init
   set_admin_password "$NEW"
   set_parameter initialization done "$NEW"
   update_database "$NEW" "" hashes

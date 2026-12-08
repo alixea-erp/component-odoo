@@ -89,6 +89,19 @@ parameterGroups:
         identifier: OCA_VERSION
         type: assetVersion
         asset: oca
+      # Set by the platform when it makes the project, as a quick trial does. Read only when the database is made
+      - name: Modules installed at the start
+        identifier: INITIAL_MODULES
+        type: string
+        defaultValue: ''
+        readOnly: true
+        description: The modules installed in the new database, by their technical names
+      - name: Demo data at the start
+        identifier: INITIAL_DEMO
+        type: boolean
+        defaultValue: false
+        readOnly: true
+        description: Odoo's demo data in the new database
 
   - name: Database
     identifier: database
