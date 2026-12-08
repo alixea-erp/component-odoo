@@ -1,10 +1,10 @@
 name: Pre-Build Components
 
 # The images of the Odoo series. BaseImageCheck.yaml starts this for the series whose Odoo image changed, so a series
-# gets a new digest only when Odoo published one; a build every night would be a new digest for nothing. "Run
-# workflow" builds them by hand, after a change to Dockerfile or init.sh. Nothing reaches a deployment before an admin
-# approves the build. A push to main only builds main, for trying. Slack hears of a build the weekly check started,
-# and of one by hand only with "Skip Slack" unticked.
+# gets a new digest only when Odoo published one; a build every night would be a new digest for nothing. A push to
+# main that changes the image builds every series, and "Run workflow" builds them by hand. Nothing reaches a deployment
+# before an admin approves the build. Slack hears of a build the weekly check started, of one by hand only with "Skip
+# Slack" unticked, and of a push's build only when it fails.
 on:
   push:
     branches: [main]
@@ -34,16 +34,21 @@ permissions:
   id-token: write
   contents: read
 
+# NOTE! One build at a time: two pushes close together would otherwise race, and the older could be pushed last
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   image:
-    name: ${{ github.event_name == 'workflow_dispatch' && format('Odoo {0}', matrix.series) || format('main, a test image on Odoo {0}', matrix.series) }}
+    name: Odoo ${{ matrix.series }}
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
-        series: ${{ github.event_name != 'workflow_dispatch' && fromJSON('["19.0"]') || (inputs.series == 'all' && fromJSON('["18.0", "19.0", "20.0"]') || fromJSON(inputs.series)) }}
+        series: ${{ (github.event_name != 'workflow_dispatch' || inputs.series == 'all') && fromJSON('["18.0", "19.0", "20.0"]') || fromJSON(inputs.series) }}
     env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && matrix.series || 'main' }}
+      TAG: ${{ matrix.series }}
 
     steps:
       # Always main: init.sh travels in the image, the git tags 18.0, 19.0 and 20.0 only move for the chart
@@ -97,7 +102,7 @@ jobs:
             org.opencontainers.image.base.digest=${{ steps.base.outputs.digest }}
             org.alixea.odoo.release=${{ steps.release.outputs.date }}
 
-      # Only a series' image: a push to main builds a test image nobody approves
+      # Not for a push: whoever pushed sees the run
       - name: Tell Slack it is built
         if: github.event_name == 'workflow_dispatch' && !inputs.skip_slack
         uses: alixea-erp/action-module-set/slack@v1

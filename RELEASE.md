@@ -19,12 +19,12 @@ cannot wait, run **Base Image Check** by hand, which checks all three. Twice a d
 Enterprise fork releases Enterprise of the same date. Slack says when the image is built, and again when Enterprise
 is released. Start at step 2.
 
-After a change to `Dockerfile`, `init.sh` or `modules.sh`, build by hand: run **Pre-Build Components** on `main`. It
-builds every series, or the list you give, such as `["19.0"]`. A build that changes something is a new image, and
-approving it restarts the deployments that update automatically. A build that changes only `init.sh` or `modules.sh`
-keeps the big layer of the image before it, so a deployment downloads little. A build with nothing changed gives the
-same image again, and there is nothing to approve. A build by hand says nothing in Slack. Untick **Skip Slack** when
-the others should hear of it.
+After a change to `Dockerfile`, `init.sh` or `modules.sh`, the push to `main` builds every series. To build again by
+hand, run **Pre-Build Components** on `main`, for every series or the list you give, such as `["19.0"]`. A build that
+changes something is a new image, and approving it restarts the deployments that update automatically. A build that
+changes only `init.sh` or `modules.sh` keeps the big layer of the image before it, so a deployment downloads little. A
+build with nothing changed gives the same image again, and there is nothing to approve. A build by hand says nothing
+in Slack. Untick **Skip Slack** when the others should hear of it. A push's build says something only when it fails.
 
 1. Wait for the build. Slack says so when Odoo published the image, and says when such a build or a release failed.
 2. Open the admin **Updates** page.
@@ -36,7 +36,7 @@ the others should hear of it.
 
 Approval is per environment. Repeat steps 2 to 5 in every environment that should get the build.
 
-A push to `main` only builds the tag `main`, which no deployment uses.
+A push to `main` that changes only the files of the second row builds nothing.
 
 ## The version tags
 
