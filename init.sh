@@ -696,7 +696,11 @@ if ! db_exists "$DB"; then
   [ -z "$initial_modules" ] || log "Installing these modules too: $initial_modules"
   # NOTE! Odoo 18 loads demo data unless told not to and has no --with-demo. 19 and later load it only when asked
   initial_demo=""
-  if [ "${INITIAL_DEMO:-}" = true ] && [[ "$(PYTHONPATH=$IMAGE_CODE odoo --help 2>/dev/null || true)" == *--with-demo* ]]; then initial_demo=--with-demo; fi
+  if [ "${INITIAL_DEMO:-}" = true ]; then
+    odoo_series=$(PYTHONPATH=$IMAGE_CODE odoo --version 2>/dev/null | sed -n 's/^Odoo Server \([0-9]*\)\..*/\1/p' || true)
+    if [ "${odoo_series:-0}" -ge 19 ]; then initial_demo=--with-demo; fi
+    log "With demo data"
+  fi
   copy_code "$WANTED" &
   copy_pid=$!
 
