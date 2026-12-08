@@ -92,13 +92,13 @@ there is no older code to go back to.
 
 ## Storage
 
-| Path                | Volume | What it holds                                         |
-| ------------------- | ------ | ----------------------------------------------------- |
-| `/var/lib/odoo`     | `data` | Filestore, sessions and the copy of the running code. |
-| `/etc/odoo`         | `data` | `odoo.conf`. It survives restarts and image updates.  |
+| Path                | Volume | What it holds                                                                                               |
+| ------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `/var/lib/odoo`     | `data` | Filestore, sessions and the copy of the running code.                                                       |
+| `/etc/odoo`         | `data` | `odoo.conf`. It survives restarts and image updates.                                                        |
 | `/mnt/extra-addons` | `code` | Your own modules: this folder of the project. In staging and production the deployment's commit, read-only. |
-| `/mnt/addons/<set>` | the VM | The checked module sets, read-only.                   |
-| `/home/odoo`        | `home` | Home directory of the `odoo` user.                    |
+| `/mnt/addons/<set>` | the VM | The checked module sets, read-only.                                                                         |
+| `/home/odoo`        | `home` | Home directory of the `odoo` user.                                                                          |
 
 A module repository cloned into a folder of `/mnt/extra-addons`, such as an OCA repository, is found too: the init
 container puts every folder that holds modules on `addons_path`, ahead of the module sets. Restart Odoo after cloning
@@ -111,12 +111,14 @@ image.
 
 They are in the deployment's **Setup** tab, and reach the container as environment variables of the same name.
 
-| Setting                 | Variable                 | Description                                                     |
-| ----------------------- | ------------------------ | --------------------------------------------------------------- |
-| Admin login, Password   | `INITIAL_ADMIN_PASSWORD` | Password of `admin` and Odoo's master password.                 |
-| Database, Database name | `DATABASE`               | Default `odoo`. With another name Odoo starts on that database. |
-| Database, Role          | `USER`                   | PostgreSQL role Odoo uses. Default `odoo`.                      |
-| Database, Role password | `PASSWORD`               | Password of that role. Applied at every start.                  |
+| Setting                                 | Variable                 | Description                                                                                                   |
+| --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Admin login, Password                   | `INITIAL_ADMIN_PASSWORD` | Password of `admin` and Odoo's master password.                                                               |
+| Database, Database name                 | `DATABASE`               | Default `odoo`. With another name Odoo starts on that database.                                               |
+| Database, Role                          | `USER`                   | PostgreSQL role Odoo uses. Default `odoo`.                                                                    |
+| Database, Role password                 | `PASSWORD`               | Password of that role. Applied at every start.                                                                |
+| Modules, Modules installed at the start | `INITIAL_MODULES`        | Comma-separated technical names, installed when the database is made. Read only, the platform sets it.        |
+| Modules, Demo data at the start         | `INITIAL_DEMO`           | Odoo's demo data in the new database (19.0 and later, 18.0 always loads it). Read only, the platform sets it. |
 
 `HOST`, `PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` come from the PostgreSQL add-on.
 
@@ -125,10 +127,10 @@ They are in the deployment's **Setup** tab, and reach the container as environme
 A module can use AI through the Alixea AI proxy. It is paid with the credits of the deployment's account, and needs
 no key of an AI provider. The container has two variables for it:
 
-| Variable          | Description                                                                     |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `ALIXEA_AI_URL`   | The proxy's address. Add the API the module speaks: `/anthropic` or `/openai`.  |
-| `ALIXEA_AI_TOKEN` | The key, sent as the provider's API key. A secret: never log it or return it.   |
+| Variable          | Description                                                                    |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `ALIXEA_AI_URL`   | The proxy's address. Add the API the module speaks: `/anthropic` or `/openai`. |
+| `ALIXEA_AI_TOKEN` | The key, sent as the provider's API key. A secret: never log it or return it.  |
 
 ```python
 import os

@@ -80,6 +80,15 @@ spec:
               value: {{ $.Values.envMap.DATABASE.value | quote }}
             - name: INITIAL_ADMIN_PASSWORD
               value: {{ $.Values.envMap.INITIAL_ADMIN_PASSWORD.value | quote }}
+            # NOTE! Only when set: a deployment without them keeps the pod it has, and one from before them has no such key
+            {{- with (($.Values.envMap.INITIAL_MODULES | default dict).value) }}
+            - name: INITIAL_MODULES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq (toString (($.Values.envMap.INITIAL_DEMO | default dict).value)) "true" }}
+            - name: INITIAL_DEMO
+              value: "true"
+            {{- end }}
             # The version of this pod: the image and the fetched tag of each checked set
             - name: ODOO_IMAGE
               value: {{ $.Values.images.app | quote }}
