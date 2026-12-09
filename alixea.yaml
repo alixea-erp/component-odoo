@@ -133,6 +133,20 @@ parameterGroups:
         defaultValue: '${generate-random-bytes:32}'
         type: secret
 
+  # init.sh installs the alixea_console_login module of Alixea Generic. Off, the module answers 404 and the console asks
+  # for no link
+  - name: Console login
+    identifier: ODOO_LOGIN_ENABLED
+    description: Open Odoo logged in as admin in the console's preview and prompt tab. Needs the Alixea Generic module set
+    toggleable: true
+    defaultValue: true
+    parameters:
+      - name: Login secret
+        description: Signs the short-lived links the console opens Odoo with
+        identifier: ODOO_LOGIN_SECRET
+        defaultValue: '${generate-random-bytes:32}'
+        type: secret
+
 # The Alixea AI proxy, for Alixea's own modules: AI that is paid with the credits of the deployment's account. A module
 # adds the API it speaks to the address, /anthropic or /openai, and the token is the API key
 environmentVariables:
@@ -198,6 +212,12 @@ mcp:
       - list_record_attachments
       - list_resource_templates
       - get_current_context
+
+# The console opens the app logged in through this path, with a token signed with the secret
+login:
+  path: /alixea/console-login
+  secret: ODOO_LOGIN_SECRET
+  parameter: ODOO_LOGIN_ENABLED
 
 dependencies:
   - identifier: postgres

@@ -99,5 +99,7 @@ speculate about platform behavior it does not describe.
 - `init.sh agent` runs in a third init container, `agent-access`, after the start, in a deployment that has
   `ODOO_AGENT_TOKEN`. It sets up the AI agent's key and model rights and never stops a start. The chart asks the image
   first, as for `check`, so an older image skips it.
+- `init.sh login` runs in the init container `console-login` in a deployment that has `ODOO_LOGIN_SECRET`. It
+  installs the console's login module (README, "Console login") and never stops a start either.
 - **In the Dockerfile, packages are only added within a series, and versions are pinned.** After a failed update the
   old code runs on the new image.
