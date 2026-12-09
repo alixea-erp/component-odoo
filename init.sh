@@ -750,6 +750,13 @@ if ! db_exists "$DB"; then
   db_mark "$NEW"
   db_enable_vector "$NEW"
   use_code image
+  # The agent's and the console's modules in the same run, which saves an Odoo start each. Their steps then find them installed
+  if [ "${ALIXEA_AGENT_ENABLED:-false}" = true ] && [ -n "${ODOO_AGENT_TOKEN:-}" ] && addons_have mcp_server; then
+    initial_modules=${initial_modules:+$initial_modules,}mcp_server
+  fi
+  if [ "${ODOO_LOGIN_ENABLED:-false}" = true ] && addons_have alixea_console_login; then
+    initial_modules=${initial_modules:+$initial_modules,}alixea_console_login
+  fi
   odoo --config="$CONF" -d "$NEW" --init="base${initial_modules:+,$initial_modules}" $initial_demo --stop-after-init
   set_admin_password "$NEW"
   set_parameter initialization done "$NEW"

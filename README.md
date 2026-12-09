@@ -18,7 +18,9 @@ An init container runs `/init.sh` from the image before Odoo starts. On the firs
 
 1. Creates the Odoo database role.
 2. Writes a default `odoo.conf` to the disk.
-3. Creates the database, sets the `admin` password and installs the checked module sets.
+3. Creates the database, sets the `admin` password and installs the checked module sets. The agent's `mcp_server` and
+   the console's `alixea_console_login` are installed in the same run when they are switched on, which saves an Odoo
+   start for each.
 4. Copies the running code to the disk. A failed update goes back to this copy.
 
 ## Module sets and updates
