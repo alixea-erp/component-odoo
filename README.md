@@ -121,6 +121,8 @@ They are in the deployment's **Setup** tab, and reach the container as environme
 | Modules, Demo data at the start         | `INITIAL_DEMO`           | Odoo's demo data in the new database (19.0 and later, 18.0 always loads it). Read only, the platform sets it. |
 | Prompt tab                              | `ALIXEA_AGENT_ENABLED`   | The AI agent's access to Odoo, see "The AI agent". Default on.                                                |
 | Prompt tab, Access token                | `ODOO_AGENT_TOKEN`       | The agent's key. Applied at every start.                                                                      |
+| Console login                           | `ODOO_LOGIN_ENABLED`     | The console opens Odoo logged in, see "Console login". Default on.                                            |
+| Console login, Login secret             | `ODOO_LOGIN_SECRET`      | Signs the console's login links.                                                                              |
 
 `HOST`, `PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` come from the PostgreSQL add-on.
 
@@ -169,6 +171,19 @@ It is on by default. The **Prompt tab** group in the **Setup** tab switches it.
   tools there.
 - To turn the Alixea Generic set off, switch the agent off, uninstall `mcp_server` in Odoo, then turn the set off.
   While the agent is on, a start installs the module again.
+
+## Console login
+
+The deployment's preview and prompt tab open Odoo logged in as `admin`, without a password. Anyone who can open the
+deployment in the console gets in, as they can open its terminal. It is on by default. The **Console login** group in
+the **Setup** tab switches it.
+
+- At every start the init container `console-login` installs the `alixea_console_login` module of the Alixea Generic
+  set when it is missing.
+- The console asks the platform for a link to `/alixea/console-login`. Its token is signed with `ODOO_LOGIN_SECRET`,
+  works once and lives 60 seconds. A token that fails goes to Odoo's login page.
+- Switched off, the module stays installed and its route answers 404. The password login works as always.
+- An Odoo without the Alixea Generic set has no such module. Its preview asks for the password.
 
 ## Start commands
 

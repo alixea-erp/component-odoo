@@ -616,6 +616,48 @@ if [ "${1:-}" = agent ]; then
 fi
 
 #
+# login: the console's way to open Odoo logged in, the alixea_console_login module of Alixea Generic. While
+# ODOO_LOGIN_ENABLED it is installed. Off, it stays: without the switch the module answers 404. Never stops the start
+#
+
+login_access() {
+  until pg_isready -d postgres >/dev/null 2>&1; do sleep 2; done
+  db_exists "$DB" || return 0
+
+  if [ "${ODOO_LOGIN_ENABLED:-false}" != true ]; then
+    log "Console login: off"
+    return 0
+  fi
+  if ! addons_have alixea_console_login; then
+    log "Console login: Odoo has no alixea_console_login module. It comes with the Alixea Generic set"
+    return 0
+  fi
+
+  local state
+  state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'alixea_console_login'")
+  if [ "$state" != installed ]; then
+    log "Console login: installing the alixea_console_login module"
+    PYTHONPATH=$CODE/current odoo --config="$CONF" -d "$DB" --init=alixea_console_login --stop-after-init
+    state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'alixea_console_login'")
+    [ "$state" = installed ] || { log "Console login: the alixea_console_login module did not install"; return 1; }
+  fi
+  log "Console login: on"
+}
+
+if [ "${1:-}" = login ]; then
+  # NOTE! Not "(login_access) || log", for the same reason as agent
+  set +e
+  (
+    set -e
+    login_access
+  )
+  login_status=$?
+  set -e
+  [ $login_status = 0 ] || log "Console login could not be set up. Odoo starts without it"
+  exit 0
+fi
+
+#
 # The start
 #
 

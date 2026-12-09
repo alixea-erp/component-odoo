@@ -47,10 +47,14 @@ spec:
         # what odoo-init is about to do: a plain start, the first one, or an update and the versions it changes. Its
         # answer is in the pod's status while odoo-init works, which is how the deployment page knows of an update.
         # agent-access sets up the AI agent's way into Odoo after it, and never stops the start. Only where the
-        # deployment has the agent's key, so one from before it keeps the pod it has
+        # deployment has the agent's key, so one from before it keeps the pod it has. console-login installs the
+        # console's login module, likewise only where the deployment has its secret
         {{- $steps := list "check-for-updates" "odoo-init" }}
         {{- if ($.Values.envMap.ODOO_AGENT_TOKEN | default dict).value }}
         {{- $steps = append $steps "agent-access" }}
+        {{- end }}
+        {{- if ($.Values.envMap.ODOO_LOGIN_SECRET | default dict).value }}
+        {{- $steps = append $steps "console-login" }}
         {{- end }}
         {{- range $step := $steps }}
         - name: {{ $step }}
@@ -67,6 +71,9 @@ spec:
             {{- else if eq $step "agent-access" }}
             - -c
             - 'if grep -q "^agent_access()" /init.sh; then exec /bin/bash /init.sh agent; fi'
+            {{- else if eq $step "console-login" }}
+            - -c
+            - 'if grep -q "^login_access()" /init.sh; then exec /bin/bash /init.sh login; fi'
             {{- else }}
             - /init.sh
             {{- end }}
@@ -104,6 +111,10 @@ spec:
             {{- end }}
             {{- if eq (toString (($.Values.envMap.ALIXEA_AGENT_ENABLED | default dict).value)) "true" }}
             - name: ALIXEA_AGENT_ENABLED
+              value: "true"
+            {{- end }}
+            {{- if eq (toString (($.Values.envMap.ODOO_LOGIN_ENABLED | default dict).value)) "true" }}
+            - name: ODOO_LOGIN_ENABLED
               value: "true"
             {{- end }}
             # The version of this pod: the image and the fetched tag of each checked set
