@@ -9,8 +9,12 @@ It needs PostgreSQL, which comes as an add-on (`alixea-erp/addon-postgres`).
 
 ## Login
 
-Log in as `admin`. The password is under **Admin login** in the deployment's **Setup** tab. It is also Odoo's master
-password for the database manager. It is set when the database is created, so change it in Odoo afterwards.
+Log in as `admin`. The password is under **Admin login** in the deployment's **Setup** tab. It is set when the database
+is created, so change it in Odoo afterwards.
+
+Odoo's database manager (`/web/database/manager`) is off: `odoo.conf` has `list_db = False`. A backup of another Odoo
+comes in through the deployment's **Import** tab. Set `list_db = True` in `/var/lib/odoo/etc-odoo/odoo.conf` to turn
+the page on again. Its master password is `INITIAL_ADMIN_PASSWORD`.
 
 ## First start
 
@@ -186,6 +190,16 @@ the **Setup** tab switches it.
   works once and lives 60 seconds. A token that fails goes to Odoo's login page.
 - Switched off, the module stays installed and its route answers 404. The password login works as always.
 - An Odoo without the Alixea Generic set has no such module. Its preview asks for the password.
+
+## Imports
+
+The deployment's **Import** tab brings data from another system into Odoo with Odoo's own import, as `admin`. It needs
+no module.
+
+- When a run starts, the platform runs `/import-access.sh grant` in the Odoo container. It gives `admin` an API key
+  named "Alixea import" that works on Odoo's external API, and the run reaches Odoo at `http://app.<identifier>:8069`.
+- The key is removed when the run ends or is cancelled, and stops working by itself after 25 hours.
+- A new run replaces the key of the one before. Never give another key that name.
 
 ## Start commands
 

@@ -173,6 +173,11 @@ assetUpdates:
 assetUsage:
   command: ['/bin/bash', '/modules.sh']
 
+# Imports from other systems write to Odoo at this address, with an API key for admin the platform makes for each run
+import:
+  serviceName: app
+  port: 8069
+
 # Tags <series>/<version> of private repositories, fetched by the core and mounted at /mnt/addons/<identifier>
 assets:
   - identifier: alixea-generic

@@ -71,7 +71,7 @@ COPY --from=odoo / /
 
 # NOTE! After the big layer, in one of their own. A build that changes only these two takes the big layer from the
 # image before it (cache-from in Prebuild.yaml), and a deployment then downloads kilobytes and not the whole image
-COPY --chmod=755 init.sh modules.sh /
+COPY --chmod=755 init.sh modules.sh import-access.sh /
 
 ARG ODOO_SERIES=19.0
 # NOTE! Not Odoo's en_US.UTF-8: its image does not have that locale, and psql (a Perl script) says so at every call

@@ -82,9 +82,9 @@ speculate about platform behavior it does not describe.
 - **The deployment's AI chat reaches Odoo** through the `mcp_server` module of Alixea Generic, as `admin`, with the
   key `ODOO_AGENT_TOKEN`. Its tools are `odoo_<tool>`. Use them for Odoo's data rather than `odoo shell`. Which
   models it may read, create or update is in Odoo under Settings, Technical, MCP. README, "The AI agent".
-- Login is `admin` with `INITIAL_ADMIN_PASSWORD`, which is also the master password of the
-  database manager. It is a secret: point the user to **Admin login** in the deployment's **Setup** tab, never
-  print it.
+- Login is `admin` with `INITIAL_ADMIN_PASSWORD`. It is a secret: point the user to **Admin login** in the
+  deployment's **Setup** tab, never print it. Odoo's database manager is off (`list_db = False`, README "Login"), so
+  never suggest it for a backup or a restore.
 - The container runs as `odoo` (uid/gid 1000). `/var/lib/odoo` (filestore, sessions) and
   `/home/odoo` are persistent volumes, not part of the repository.
 - `README.md` has the full storage and environment variable tables.
@@ -101,5 +101,8 @@ speculate about platform behavior it does not describe.
   first, as for `check`, so an older image skips it.
 - `init.sh login` runs in the init container `console-login` in a deployment that has `ODOO_LOGIN_SECRET`. It
   installs the console's login module (README, "Console login") and never stops a start either.
+- `modules.sh` and `import-access.sh` are run by the platform in the running container (`assetUsage` and `import` in
+  `alixea.yaml`). Each is its own file, so an older image answers "not found" instead of running `init.sh`. Their
+  arguments and answers are only added to, as the chart's are.
 - **In the Dockerfile, packages are only added within a series, and versions are pinned.** After a failed update the
   old code runs on the new image.
