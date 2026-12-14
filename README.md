@@ -230,6 +230,8 @@ The platform then restarts Odoo, and the init container switches to the backup b
    mail servers and scheduled jobs are switched off, and Odoo shows a banner.
 2. It upgrades every module with the deployment's code and installs the checked module sets, as for a new database.
    Neutralized, it neutralizes again after that and gives the database a new id, as Odoo does for a copy.
+   Odoo neutralizes only the modules installed at that moment, so a neutralized database is neutralized again
+   whenever a start installs modules into it: a module set turned on, the AI agent's module, the console login's.
 3. It renames the live database to `<database>__alixea_replaced` and its files to
    `/var/lib/odoo/filestore/<database>__alixea_replaced`. The loaded one takes the live name. Everybody is logged out.
 

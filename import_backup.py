@@ -785,6 +785,9 @@ def load_archive(archive, deployment, postgres, options, progress, guard):
     if free < need:
         raise LoadError(f"The disk has {gigabytes(free)} free, and this backup needs about {gigabytes(need)}. Make the disk larger, then import again.")
 
+    # Both sizes from the start, so the share that is done does not fall back when the files begin
+    progress.row("database").update(total=plan.sql.file_size)
+    progress.row("files").update(total=files_bytes or None)
     available = deployment.modules()
     load_database(archive, plan.sql, deployment, postgres, progress, guard)
     installed = check_database(deployment, postgres, available, set(plan.modules) if is_addons_wanted else set())

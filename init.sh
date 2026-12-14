@@ -124,6 +124,19 @@ db_clone() { # <from> <to>: copy-on-write on Btrfs, a full copy where the disk c
   [ $status = 0 ] && db_mark "$2"
 }
 
+# Odoo neutralizes the modules installed at that moment. One installed later starts out live, so a database that
+# carries the flag is neutralized again after every install here
+db_neutralize() { # <database>
+  # Odoo adds a mail server that sends nothing on every run, so the one of an earlier run goes first
+  psql -d "$1" -v ON_ERROR_STOP=1 -q -c "DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails'"
+  odoo neutralize --config="$CONF" -d "$1"
+}
+db_keep_neutralized() { # <database>
+  [ "$(psql -d "$1" -qtAc "SELECT value FROM ir_config_parameter WHERE key = 'database.is_neutralized'" 2>/dev/null || true)" = true ] || return 0
+  log "This database is neutralized: neutralizing the modules installed now too"
+  db_neutralize "$1"
+}
+
 get_parameter() { psql -d "${2:-$DB}" -qtAc "SELECT value FROM alixea_parameters WHERE key = '$1'" 2>/dev/null || true; }
 set_parameter() { # <key> <value> [database]
   psql -d "${3:-$DB}" -v ON_ERROR_STOP=1 -q \
@@ -591,6 +604,7 @@ agent_access() {
     odoo --config="$CONF" -d "$DB" --init=mcp_server --stop-after-init
     state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'mcp_server'")
     [ "$state" = installed ] || { log "AI agent access: the mcp_server module did not install"; agent_remove_key; return 1; }
+    db_keep_neutralized "$DB"
     # Uninstalling it removed its model settings
     seeded=""
   fi
@@ -649,6 +663,7 @@ login_access() {
     PYTHONPATH=$CODE/current odoo --config="$CONF" -d "$DB" --init=alixea_console_login --stop-after-init
     state=$(psql -d "$DB" -qtAc "SELECT state FROM ir_module_module WHERE name = 'alixea_console_login'")
     [ "$state" = installed ] || { log "Console login: the alixea_console_login module did not install"; return 1; }
+    PYTHONPATH=$CODE/current db_keep_neutralized "$DB"
   fi
   log "Console login: on"
 }
@@ -730,23 +745,17 @@ fi
 
 import_ended() { python3 /import_backup.py ended "$@" || log "Import: its state could not be updated"; }
 
-# Odoo adds a mail server that sends nothing on every run, so the one of an earlier run goes first
-import_neutralize() {
-  psql -d "$IMPORTED" -v ON_ERROR_STOP=1 -q -c "DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails'"
-  odoo neutralize --config="$CONF" -d "$IMPORTED"
-}
-
 import_prepare() { # <neutralize: true | false> <import id>
   use_code image
   if [ "$1" = true ]; then
     log "Import: neutralizing the backup"
-    import_neutralize
+    db_neutralize "$IMPORTED"
   fi
   log "Import: upgrading the backup with this code (this can take a few minutes)"
   update_database "$IMPORTED" "" upgrade
   if [ "$1" = true ]; then
     # The upgrade installs the module sets' modules, and their jobs start out active
-    import_neutralize
+    db_neutralize "$IMPORTED"
     # As Odoo does for a copy: a new id, so Odoo's services do not take it for the original
     odoo shell --config="$CONF" -d "$IMPORTED" --no-http <<'PYEOF'
 env["ir.config_parameter"].init(force=True)
@@ -966,6 +975,7 @@ set +e
 (
   set -e
   update_database "$DB" "$([ $HAS_OLD_CODE = true ] && echo "$RECORDED")" upgrade
+  db_keep_neutralized "$DB"
 ) 2>&1 | tee "$LOG"
 update_status=${PIPESTATUS[0]}
 wait $copy_pid
