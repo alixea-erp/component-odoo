@@ -101,8 +101,13 @@ speculate about platform behavior it does not describe.
   first, as for `check`, so an older image skips it.
 - `init.sh login` runs in the init container `console-login` in a deployment that has `ODOO_LOGIN_SECRET`. It
   installs the console's login module (README, "Console login") and never stops a start either.
-- `modules.sh` and `import-access.sh` are run by the platform in the running container (`assetUsage` and `import` in
-  `alixea.yaml`). Each is its own file, so an older image answers "not found" instead of running `init.sh`. Their
-  arguments and answers are only added to, as the chart's are.
+- `modules.sh`, `import-access.sh` and `import_backup.py` are run by the platform in the running container
+  (`assetUsage` and `import` in `alixea.yaml`). Each is its own file, so an older image answers "not found" instead
+  of running `init.sh`. Their arguments and answers are only added to, as the chart's are. `import_backup.py` has its
+  tests beside it: `python3 -B -m unittest import_backup_test.py`.
+- `import_backup.py` and `init.sh` share the side database's name and comment, the mark `import-backup/switch`
+  (`importID=`, `neutralize=`) and `import_backup.py ended`. Change both together (README, "Importing a backup").
+  To try the switch without building the image, run the new `init.sh` in the Odoo container with the init
+  container's variables and `ODOO_DB` set to a test database, never the live one.
 - **In the Dockerfile, packages are only added within a series, and versions are pinned.** After a failed update the
   old code runs on the new image.

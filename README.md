@@ -91,7 +91,8 @@ The whole output of the upgrade is in the log of the `odoo-init` container. The 
 The half-upgraded database is kept as `<database>__alixea_failed` until an update works.
 
 The init script never drops the database Odoo uses. It only drops databases it made itself, named
-`<database>__alixea_before`, `__alixea_new` or `__alixea_failed`. A database you create is never touched.
+`<database>__alixea_before`, `__alixea_new`, `__alixea_failed`, `__alixea_import` or `__alixea_replaced`. A database
+you create is never touched.
 
 A database you restore yourself is upgraded at the next start. If that upgrade fails, Odoo does not start, because
 there is no older code to go back to.
@@ -200,6 +201,52 @@ no module.
   named "Alixea import" that works on Odoo's external API, and the run reaches Odoo at `http://app.<identifier>:8069`.
 - The key is removed when the run ends or is cancelled, and stops working by itself after 25 hours.
 - A new run replaces the key of the one before. Never give another key that name.
+
+### Importing a backup
+
+The Import tab also takes a backup of another Odoo of the same version: the zip Odoo's Backup makes, or a zip with
+one `.sql` file (a plain `pg_dump`) and the `filestore` folder. The whole backup may sit in one folder of the zip.
+The browser uploads it, and `/import_backup.py` in the Odoo container reads it from there by byte ranges, so the zip
+never needs room on the deployment's disk.
+
+1. It loads the SQL into a database of its own, `<database>__alixea_import`, with `psql` as Odoo's role, and the
+   files into `/var/lib/odoo/filestore/<database>__alixea_import`. Errors about owners and roles of the other server
+   are expected and left out. Other errors are shown with the result.
+2. It stops, and removes what it loaded, when the backup is of another Odoo version, when a module the backup has
+   installed is not on the deployment, or when the disk gets almost full. It needs about twice the size of the SQL
+   file, plus the files, plus 2 GB free.
+3. In development, and when asked, it writes the modules of the backup that the deployment lacks into the
+   repository folder, each as a folder at its top, never over a folder that exists. Commit them, so a later import
+   into staging or production finds them in the build.
+4. It leaves the mark `/var/lib/odoo/import-backup/switch`. The live database is not touched until the next start
+   of Odoo switches to the loaded one.
+
+Its state and log are in `/var/lib/odoo/import-backup` (`state.json`, `worker.log`). A cancel stops the load and
+removes the database and files it made, but not modules it already wrote to the repository folder.
+
+The platform then restarts Odoo, and the init container switches to the backup before Odoo starts:
+
+1. When neutralize was asked, it runs `odoo neutralize` on the loaded database before any Odoo opens it. Outgoing
+   mail servers and scheduled jobs are switched off, and Odoo shows a banner.
+2. It upgrades every module with the deployment's code and installs the checked module sets, as for a new database.
+   Neutralized, it neutralizes again after that and gives the database a new id, as Odoo does for a copy.
+3. It renames the live database to `<database>__alixea_replaced` and its files to
+   `/var/lib/odoo/filestore/<database>__alixea_replaced`. The loaded one takes the live name. Everybody is logged out.
+
+If a step before the rename fails, the loaded database is dropped and Odoo starts with the database it had. The Import
+tab names the module that failed, and the whole output is in `/var/lib/odoo/import-backup/upgrade.log`.
+
+The users and passwords are those of the backup: the **Admin login** in the **Setup** tab does not apply to it. A
+neutralized database cannot be made live again: import it once more without neutralize.
+
+The replaced database is kept until the next import of a backup. To go back to it, connect as the PostgreSQL
+superuser (`POSTGRES_USER`) in the Odoo container. Close the live database with `ALTER DATABASE ... ALLOW_CONNECTIONS
+false`, end Odoo's sessions with `pg_terminate_backend`, rename it, and rename `<database>__alixea_replaced` to the
+live name. Swap the two folders in `/var/lib/odoo/filestore` the same way, then restart Odoo. The start opens the live
+database again. To free the space instead, drop `<database>__alixea_replaced` and delete its folder.
+
+A backup is trusted like code: its SQL runs as Odoo's role in the Odoo container, and its modules run in Odoo. Import
+only a backup you know.
 
 ## Start commands
 

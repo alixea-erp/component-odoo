@@ -14,8 +14,12 @@
 # The project's own modules are part of the version in staging and production, where they are a build of a commit
 # (ODOO_OWN_COMMIT). In development they are the developer's working copy and no version.
 #
+# An imported backup takes the live name the same way: import_backup.py loads it beside the live database, and the
+# next start neutralizes it when asked, upgrades it with this code and only then renames it.
+#
 # What it may drop: never the database under the live name, that one is only renamed. Only a database it named
-# itself (<name>__alixea_before, __alixea_new, __alixea_failed) that also carries the comment it wrote.
+# itself (<name>__alixea_before, __alixea_new, __alixea_failed, __alixea_import, __alixea_replaced) that also carries
+# the comment it wrote.
 set -euo pipefail
 
 DB=$ODOO_DB
@@ -29,6 +33,11 @@ LOG=$DATA/update.log
 BEFORE=${DB}__alixea_before
 NEW=${DB}__alixea_new
 FAILED=${DB}__alixea_failed
+# import_backup.py loads into IMPORTED and leaves IMPORT_MARK when it is done. The database it replaces is kept
+IMPORTED=${DB}__alixea_import
+REPLACED=${DB}__alixea_replaced
+IMPORT_MARK=$DATA/import-backup/switch
+IMPORT_LOG=$DATA/import-backup/upgrade.log
 MARK='made by the init.sh of the Odoo component'
 
 log() { echo "🟩 $(date -u +"%Y-%m-%dT%H:%M:%SZ") $1"; }
@@ -82,7 +91,7 @@ db_rename() { # <from> <to>
 # Drops a database only when it is one of ours by its name and by its comment
 db_drop_ours() {
   db_exists "$1" || return 0
-  case "$1" in "$BEFORE" | "$NEW" | "$FAILED"*) ;; *) return 1 ;; esac
+  case "$1" in "$BEFORE" | "$NEW" | "$FAILED"* | "$IMPORTED" | "$REPLACED") ;; *) return 1 ;; esac
   if ! db_is_ours "$1"; then
     log "A database $1 exists that this script did not make. It is left alone"
     return 1
@@ -397,7 +406,7 @@ sets_in_use() {
   done
 }
 
-failed_module() { grep -o 'Loading module [a-z0-9_]* ' "$LOG" 2>/dev/null | tail -1 | cut -d' ' -f3; }
+failed_module() { grep -o 'Loading module [a-z0-9_]* ' "${1:-$LOG}" 2>/dev/null | tail -1 | cut -d' ' -f3; }
 
 #
 # check: what the start after it will do, as one line of JSON for the deployment page and for whoever counts
@@ -696,6 +705,7 @@ grep -q '^list_db' "$CONF" || sed -i '/^\[options\]/a list_db = False' "$CONF"
 
 # A run that lost its connection in the middle may have left the live database closed
 db_allow "$DB"
+db_allow "$IMPORTED"
 
 # What an interrupted run left
 db_drop_ours "$NEW" || true
@@ -710,6 +720,113 @@ if db_exists "$BEFORE" && db_is_ours "$BEFORE"; then
     db_rename "$BEFORE" "$DB"
     admin_psql -c "COMMENT ON DATABASE \"$DB\" IS NULL"
   fi
+fi
+
+#
+# An imported backup. Before any Odoo serves it, it is neutralized when asked and upgraded with this pod's code. Then
+# it takes the live name, and the live database is kept as REPLACED until the next import. A restart in the middle
+# prepares it again or finishes the switch
+#
+
+import_ended() { python3 /import_backup.py ended "$@" || log "Import: its state could not be updated"; }
+
+# Odoo adds a mail server that sends nothing on every run, so the one of an earlier run goes first
+import_neutralize() {
+  psql -d "$IMPORTED" -v ON_ERROR_STOP=1 -q -c "DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails'"
+  odoo neutralize --config="$CONF" -d "$IMPORTED"
+}
+
+import_prepare() { # <neutralize: true | false> <import id>
+  use_code image
+  if [ "$1" = true ]; then
+    log "Import: neutralizing the backup"
+    import_neutralize
+  fi
+  log "Import: upgrading the backup with this code (this can take a few minutes)"
+  update_database "$IMPORTED" "" upgrade
+  if [ "$1" = true ]; then
+    # The upgrade installs the module sets' modules, and their jobs start out active
+    import_neutralize
+    # As Odoo does for a copy: a new id, so Odoo's services do not take it for the original
+    odoo shell --config="$CONF" -d "$IMPORTED" --no-http <<'PYEOF'
+env["ir.config_parameter"].init(force=True)
+env.cr.commit()
+PYEOF
+  fi
+  [ -d "$CODE/$WANTED" ] || copy_code "$WANTED"
+  set_parameter code "$WANTED" "$IMPORTED"
+  # The last step: a start that finds it goes straight to the switch
+  set_parameter backup_import "$2" "$IMPORTED"
+}
+
+# Every step looks at what is done first, so a start after a restart in the middle finishes it
+import_switch() {
+  if db_exists "$IMPORTED"; then
+    mkdir -p "$DATA/filestore/$IMPORTED"
+    if db_exists "$DB"; then
+      db_drop_ours "$REPLACED"
+      # Marked before the rename, so a database under that name is always one this script may drop
+      db_mark "$DB"
+      db_rename "$DB" "$REPLACED"
+    fi
+    db_rename "$IMPORTED" "$DB"
+  fi
+  admin_psql -c "COMMENT ON DATABASE \"$DB\" IS NULL"
+  if [ -d "$DATA/filestore/$IMPORTED" ]; then
+    if [ -d "$DATA/filestore/$DB" ]; then
+      rm -rf "${DATA:?}/filestore/$REPLACED"
+      mv "$DATA/filestore/$DB" "$DATA/filestore/$REPLACED"
+    fi
+    mv "$DATA/filestore/$IMPORTED" "$DATA/filestore/$DB"
+  fi
+  # A session of the replaced database must not log anybody in to the imported one
+  rm -rf "${DATA:?}/sessions"
+}
+
+if [ -f "$IMPORT_MARK" ]; then
+  import_id=$(sed -n 's/^importID=\([0-9a-f-]\{36\}\)$/\1/p' "$IMPORT_MARK")
+  # Neutralized unless the mark says otherwise
+  import_neutral=$(grep -qx 'neutralize=false' "$IMPORT_MARK" && echo false || echo true)
+  import_reason=""
+  if [ -z "$import_id" ]; then
+    import_reason="its mark names no import"
+  elif db_exists "$IMPORTED" && [ "$(get_parameter backup_import "$IMPORTED")" != "$import_id" ]; then
+    if db_exists "$DB" && db_exists "$REPLACED" && ! db_is_ours "$REPLACED"; then
+      import_reason="a database named $REPLACED that Alixea did not make is in the way"
+    else
+      log "Import: preparing the loaded backup"
+      # NOTE! Not "import_prepare || ...", as an || list turns set -e off inside the function
+      set +e
+      (
+        set -e
+        import_prepare "$import_neutral" "$import_id"
+      ) 2>&1 | tee "$IMPORT_LOG"
+      prepare_status=${PIPESTATUS[0]}
+      set -e
+      if [ "$prepare_status" != 0 ]; then
+        module=$(failed_module "$IMPORT_LOG")
+        import_reason="the backup could not be upgraded with this deployment's code${module:+, module $module failed}. The log is $IMPORT_LOG"
+      fi
+    fi
+  elif ! db_exists "$IMPORTED" && [ "$(get_parameter backup_import)" != "$import_id" ]; then
+    import_reason="the loaded database is gone"
+  fi
+
+  if [ -n "$import_reason" ]; then
+    log "Import: failed, $import_reason. Odoo starts with the database it had"
+    import_ended failed "Odoo could not switch to the backup: $import_reason. Odoo still runs the database it had."
+    db_drop_ours "$IMPORTED" || true
+    rm -rf "${DATA:?}/filestore/$IMPORTED"
+  else
+    import_switch
+    import_ended done
+    log "Import: Odoo runs the imported backup now. The database before it is kept as $REPLACED"
+  fi
+elif db_exists "$IMPORTED" && db_is_ours "$IMPORTED"; then
+  log "Import: a backup was still loading when Odoo restarted. Removing what it loaded"
+  import_ended failed "Odoo restarted while the backup was loading. Run the import again."
+  db_drop_ours "$IMPORTED" || true
+  rm -rf "${DATA:?}/filestore/$IMPORTED"
 fi
 
 # Also a database from before the add-on had pgvector, and one that was imported
