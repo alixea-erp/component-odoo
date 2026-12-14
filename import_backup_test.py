@@ -128,6 +128,7 @@ class SqlTests(unittest.TestCase):
             io.BytesIO(
                 b'psql:<stdin>:3: ERROR:  role "prod" does not exist\n'
                 b"psql:<stdin>:4: ERROR:  must be owner of extension plpgsql\n"
+                b"psql:<stdin>:5: ERROR:  permission denied for function pg_replication_origin_advance\n"
                 b'psql:<stdin>:9: ERROR:  relation "x" does not exist\n'
                 b"LINE 1: COPY x FROM stdin;\n"
             )

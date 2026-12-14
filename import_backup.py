@@ -52,10 +52,12 @@ NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 MODULE = re.compile(r"[A-Za-z0-9_]{1,100}")
 # Odoo names a file by its sha1, in a folder of its first two characters, three before Odoo 8. checklist has markers
 FILESTORE = re.compile(r"filestore/(?:(?!checklist/)[^/]+/)?(?P<checklist>checklist/)?(?P<folder>[0-9a-f]{2,3})/(?P<hash>[0-9a-f]{40})")
-# What a dump of another server says that changes nothing here: owners, its roles, what Odoo made already
+# What a dump of another server says that changes nothing here: owners, its roles, what Odoo made already, and its
+# rights to Postgres' own functions, which a dump of a hosted Postgres such as Cloud SQL grants
 HARMLESS = re.compile(
     r'role ".*" does not exist|must be owner of|must be able to SET ROLE|schema "public" already exists|'
-    r'extension ".*" already exists|unrecognized configuration parameter|invalid command \\(un)?restrict'
+    r'extension ".*" already exists|unrecognized configuration parameter|invalid command \\(un)?restrict|'
+    r"permission denied for function pg_"
 )
 NOT_ZIP = [
     (b"7z\xbc\xaf\x27\x1c", "a 7z archive"),
@@ -575,8 +577,12 @@ def check_database(deployment, postgres, available, from_backup):
     """The loaded database's installed modules, once it is Odoo of this version and the deployment has every module"""
     try:
         base = postgres.query("SELECT latest_version FROM ir_module_module WHERE name = 'base'", database=deployment.side)
+        # An imported module lives in the database only, as Studio's studio_customization. Odoo looks for no code
+        # of one either. The column is base_import_module's, so a database may lack it
         rows = postgres.query(
-            "SELECT name FROM ir_module_module WHERE state IN ('installed', 'to upgrade', 'to remove')", database=deployment.side
+            "SELECT name FROM ir_module_module AS module WHERE state IN ('installed', 'to upgrade', 'to remove') "
+            "AND coalesce(to_jsonb(module) ->> 'imported', 'false') <> 'true'",
+            database=deployment.side,
         )
     except Exception as error:
         reason = (str(error).splitlines() or [type(error).__name__])[0]
