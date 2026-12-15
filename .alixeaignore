@@ -4,3 +4,7 @@ RELEASE.md
 /Dockerfile
 /init.sh
 /modules.sh
+/import-access.sh
+/import_backup.py
+/import_backup_test.py
+/.gitignore
