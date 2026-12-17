@@ -36,9 +36,12 @@ spec:
             - name: {{ .identifier }}
               value: {{ .value | quote }}
             {{- end }}
+          # Without a request of its own the pod reserves the build's limit for good, and an update does not fit on a small machine
           resources:
+            requests:
+              memory: 100Mi
             limits:
-              memory: {{ .Values.build.memoryMiB }}Mi
+              memory: {{ .Values.build.memoryLimitMiB | default .Values.build.memoryMiB }}Mi
           volumeMounts:
             - name: build-folder
               mountPath: /app
